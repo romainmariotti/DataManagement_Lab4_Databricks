@@ -1,4 +1,4 @@
-# Practical Work 3 - Databricks : Report
+# Practical Work 4 - Databricks : Report
 
 Group Members: Romain Mariotti, Arlind Baftiju
 
@@ -12,8 +12,8 @@ Group Members: Romain Mariotti, Arlind Baftiju
 
 ## Exported Notebooks
 
-1. [Exercise 1 - National Statistics](/export/exercise1.html)
-2. [Exercise 2 - ECG automatic model training and evaluation](/export/exercise2.html)
+1. [Exercise 1 - National Statistics](export/ex1.html)
+2. [Exercise 2 - ECG automatic model training and evaluation](export/exercice2.html)
 3. [Exercise 3 - Image compressing with KMeans](export/exercise3.html)
 
 ## Questions
@@ -31,7 +31,31 @@ Group Members: Romain Mariotti, Arlind Baftiju
   - Is a `NULL` value always a "missing value"? Give an example where it would not be the case.
   - One way to handle `NULL` values is to replace them with "Sentinel" values (0, -1, 9999), explain the limit of this system and how it could break mathematical calculations. Describe a better way to handle this case.
 
-_TODO_
+**A. Harmonisation des dates de fin.** Les sources utilisent deux noms pour la même information : `END` et `STOP`. Sans correction, une analyse utilisant uniquement `STOP` ignorerait notamment les dates de fin des 1 200 rencontres de la source CA. Les durées deviendraient `NULL` et les sommes sous-estimeraient la charge. Nous créons `STOP_END = coalesce(STOP, END)`, puis supprimons les deux anciennes colonnes. Les contrôles ne trouvent ensuite aucune date nécessaire manquante ni durée négative.
+
+**B. Erreurs de conversion.** Les quatre possibilités ont des coûts différents :
+
+| Traitement | Avantage | Coût ou risque |
+|---|---|---|
+| Supprimer la ligne | Table directement exploitable | Perte de la rencontre entière et de ses heures ; biais possible si les erreurs ne sont pas aléatoires. |
+| Remplacer seulement la valeur par `NULL` | Préserve la rencontre pour les analyses indépendantes du montant | Le montant reste inconnu ; il faut le signaler et surveiller la proportion de valeurs absentes. |
+| Mettre la ligne en quarantaine | Conserve la donnée brute pour diagnostic et retraitement | Stockage, suivi et procédure de réintégration ; les agrégats courants restent incomplets tant que la ligne est exclue. |
+| Corriger la valeur | Peut conserver toute l'information utile | Demande une règle vérifiable ou un retour à la source ; une correction supposée peut fabriquer une information fausse. |
+
+Conformément à l'exercice, nous utilisons `try_cast`, filtrons les **7 valeurs invalides** et convertissons `PAYER_COVERAGE` en `DECIMAL(18,2)`. La table passe de **9 677 à 9 670 rencontres**. Ce filtrage est imposé ici ; pour une étude de charge réelle, un montant inconnu n'obligerait pas à supprimer une rencontre dont le provider et les dates sont valides.
+
+**C. Utilité d'une ligne contenant `NULL`.**
+
+| Colonne absente | Utilisation possible pour la charge |
+|---|---|
+| `PROVIDER` | La rencontre peut contribuer à un total global si ses dates sont valides, mais elle ne peut pas être affectée de façon fiable à un professionnel, une ville ou un État via la table providers. |
+| `PATIENT` | La charge du provider et les heures restent calculables ; la tranche d'âge et l'identité du patient ne peuvent pas être attribuées. On conserve une catégorie d'âge inconnu. |
+| `PAYER_COVERAGE` | Oui pour les rencontres et leurs durées ; seul le montant pris en charge est indisponible. |
+| `REASONCODE` | Oui : la charge et la durée ne dépendent pas de ce code. Une analyse clinique détaillée du motif reste limitée. |
+
+`NULL` ne signifie pas toujours une saisie oubliée : `DEATHDATE = NULL` peut représenter un patient encore vivant, et un motif clinique peut être non applicable lors d'un contrôle de routine. Il faut connaître la sémantique de la source avant d'interpréter ces cas.
+
+Les sentinelles numériques sont ambiguës et participent aux calculs : remplacer un montant inconnu par 0 fait baisser la moyenne, et 9999 l'augmente artificiellement ; -1 peut produire des valeurs impossibles. Nous conservons donc les **4 196 `REASONCODE` nuls** après filtrage, sans inventer de code, et remplaçons uniquement les descriptions absentes par « Aucun motif enregistré ». Ce libellé ne prétend pas que le patient n'avait aucun problème. Une meilleure approche générale consiste à garder `NULL`, ajouter si nécessaire un indicateur expliquant son origine, et publier les effectifs connus/inconnus avec les agrégats.
 
 #### Exercise 1.2.2
 
@@ -42,14 +66,26 @@ _TODO_
   - What does the list of matched pairs represent?
   - How could this graph be used to assign one identifier per patient?
 
-_TODO_
+**Seuil et somme des distances.** Un seuil de 3 est un compromis : trop élevé, il fusionne des personnes différentes ayant des noms proches ; trop faible, il manque les variantes d'un même patient. Trois modifications sont importantes pour un nom très court, mais faibles pour un nom long. La somme donne le même poids à `FIRST`, `MIDDLE` et `LAST`, sans tenir compte de leur longueur, de la fréquence des noms, des initiales ni de l'absence fréquente d'un deuxième prénom. Elle traite aussi mal les changements de nom ou les inversions de champs. Un nom proche est un indice, pas une preuve d'identité. En pratique, il faudrait valider le seuil sur des paires annotées et combiner plusieurs critères autorisés.
+
+**Variantes phonétiques.** Une approche consiste à normaliser les noms, puis à comparer des codes de prononciation, par exemple avec **Double Metaphone**, en complément de la distance orthographique. Deux écritures différentes mais de sonorité proche deviennent ainsi des candidats au rapprochement. Il faudrait ensuite confirmer ces candidats avec d'autres attributs disponibles et autorisés, et réviser les cas ambigus : les homophones peuvent aussi désigner des personnes différentes, et les règles phonétiques dépendent de la langue. [Référence : NIST, Double Metaphone](https://xlinux.nist.gov/dads/HTML/doubleMetaphone.html).
+
+**Extension à un graphe.** Chaque fiche patient est un nœud ; une arête relie deux fiches jugées correspondantes. La liste des paires détectées est donc la liste des arêtes, pas directement la liste des patients. Avec A-B et B-C, les trois fiches appartiennent à la même composante connexe, même sans arête A-C. On peut calculer les composantes connexes et affecter à chacune un identifiant commun, par exemple le plus petit `Id`. Cette fermeture transitive exige des contrôles : une seule fausse arête peut fusionner deux groupes de personnes.
+
+**Résultat du labo.** Le seuil demandé détecte **3 paires disjointes**. Le contrôle du degré des nœuds confirme que chaque identifiant rapproché appartient à une seule paire. Le `MASTER_ID` est le plus petit identifiant de chaque paire ; les autres conservent leur `Id`. Les **175 lignes** sont conservées, afin de garder les correspondances avec les identifiants sources des rencontres. Nous avons également détecté **2 identifiants sources réutilisés sur plusieurs fiches** : cette collision est distincte des trois paires et n'est pas résolue en choisissant arbitrairement une personne.
 
 #### Exercise 1.2.3
 
 - Explain the difference between direct identifiers, quasi-identifiers and sensitive attributes.
 - Why is it not enough to simply to simply delete the columns containing the patients name? Read about and explain the concept of k-anonymity and give a combination of non-name columns that could single out a patient.
 
-_TODO_
+**Types d'attributs.** Un identifiant direct permet d'identifier une personne, comme son nom complet, son SSN ou un numéro d'identification professionnel. Un quasi-identifiant semble moins révélateur isolément, mais peut identifier une personne par combinaison ou par rapprochement externe : date de naissance, sexe, code postal, ville. Un attribut sensible décrit une information à protéger, comme un diagnostic, un motif de consultation ou des informations financières. Ces rôles peuvent se recouper selon le contexte.
+
+**Pourquoi supprimer les noms ne suffit pas.** Une combinaison telle que **date de naissance exacte + sexe + code postal** peut ne correspondre qu'à une seule personne et permettre de retrouver son dossier à l'aide d'une autre source. La **k-anonymité** exige que chaque combinaison des quasi-identifiants retenus soit partagée par au moins *k* personnes dans les données publiées. On peut généraliser les valeurs, par exemple utiliser une tranche d'âge, ou supprimer certaines informations pour atteindre cette propriété. Elle ne garantit pas à elle seule la confidentialité des attributs sensibles, notamment si tous les membres d'un groupe ont le même diagnostic. [Référence : L. Sweeney, k-anonymity: a model for protecting privacy, 2002](https://dataprivacylab.org/dataprivacy/projects/kanonymity/kanonymity.pdf).
+
+**Application.** Nous conservons `Id`, `ORGANIZATION`, `SPECIALITY`, `CITY` et `STATE` pour les providers, et uniquement `Id`, `MASTER_ID` et `age_band` pour les patients. Les noms, coordonnées précises, numéros personnels/professionnels et autres attributs non nécessaires sont retirés des tables Silver correspondantes. Les dates exactes servent au calcul de l'âge puis sont supprimées. Les vivants sont évalués au **16 décembre 2026**, date fixée pour la reproductibilité ; les personnes décédées à leur date de décès. `age_band` contient la borne inférieure d'une tranche de dix ans.
+
+Il s'agit d'une **minimisation et d'une pseudonymisation**, pas d'une démonstration de k-anonymité : les clés techniques et les petites combinaisons ville/spécialité restent potentiellement identifiantes. Les tables Bronze conservent les données sources. Leur accès doit donc être limité dans une mise en production, tout comme l'accès aux anciennes versions Delta.
 
 #### Exercise 1.4
 
@@ -60,7 +96,17 @@ _TODO_
 - Answer the following questions:
   - Which 3 cities are clearly understaffed?
 
-_TODO_
+![Nuage de points du dashboard Exercise1 : rencontres et providers par ville](img/ex1_q1_dashboard.png)
+
+Parmi les 30 villes retenues par le nombre de rencontres, les trois plus fortes charges **en rencontres par provider** sont :
+
+| Ville | Rencontres | Providers distincts | Rencontres/provider | Heures cumulées |
+|---|---:|---:|---:|---:|
+| CITY OF COMMERCE (CA) | 436 | 1 | 436,00 | 1 830,95 |
+| PUYALLUP (WA) | 787 | 4 | 196,75 | 2 969,47 |
+| WATSONVILLE (CA) | 171 | 1 | 171,00 | 259,91 |
+
+Ces villes combinent beaucoup de rencontres avec peu de providers, ce qui les signale comme prioritaires pour examiner un éventuel sous-effectif. Le ratio explicite notre critère de sélection ; le seul total de rencontres favoriserait aussi des villes disposant de davantage de professionnels. Ce graphique ne démontre toutefois pas une pénurie : l'extrait ne donne ni les équivalents temps plein, ni la capacité disponible, ni une charge comparable par spécialité. Les heures correspondent aux durées des rencontres, pas nécessairement au temps de travail actif de chaque provider.
 
 ##### Exercise 1.4 - Q2
 
@@ -70,7 +116,22 @@ _TODO_
   - Darker cells show where the demand comes from. Comparing rows shows whether the same age groups dominate in every state. Which 2 age bands account for the most care hours? Give their values.
   - Is the pattern the same in every state? Discuss any outliers.
 
-_TODO_
+![Heatmap du dashboard Exercise1 : rencontres par État et tranche d'âge](img/ex1_q2_dashboard.png)
+
+**Les deux tranches qui cumulent le plus d'heures**, tous États confondus, sont les **50-59 ans : 10 890,12 h**, puis les **70-79 ans : 8 927,59 h**. Nous les obtenons en sommant `total_care_hours` sur les États et les catégories. La couleur de la heatmap représente le **nombre de rencontres**, conformément à l'énoncé : elle ne permet pas de déduire directement le classement des heures.
+
+Le profil n'est pas identique dans tous les États :
+
+| État | Tranche avec le plus de rencontres | Tranche connue avec le plus d'heures |
+|---|---|---|
+| CA | 70-79 ans : 852 rencontres | 50-59 ans : 8 077,70 h |
+| IA | 50-59 ans : 229 rencontres | 40-49 ans : 2 239,69 h |
+| TX | 0-9 ans : 627 rencontres | 70-79 ans : 5 626,25 h |
+| WA | 60-69 ans : 910 rencontres | 60-69 ans : 3 641,16 h |
+
+Les 0-9 ans au Texas et les 60-69 ans à Washington ressortent particulièrement dans les effectifs. En Californie, les 50-59 ans concentrent beaucoup d'heures sans être la tranche la plus fréquente : des rencontres plus longues peuvent expliquer cet écart. Ces volumes bruts ne sont pas des taux par habitant ou par patient.
+
+**Limite de qualité en Iowa :** l'âge est inconnu pour **188 rencontres**, soit **2 284,16 h**, davantage que chacune des tranches connues de cet État. Parmi elles, 116 référencent un patient absent et 72 un identifiant patient ambigu. Nous conservons ces soins sous « Inconnu » ; les exclure ferait baisser artificiellement la charge. Cette incertitude limite la comparaison des profils d'âge de l'Iowa. Les tranches correspondent à l'âge à la date de référence définie en 1.2.3, pas à l'âge au moment de chaque rencontre.
 
 ##### Exercise 1.4 - Q3
 
@@ -79,7 +140,24 @@ _TODO_
 - Answer the following question:
   - Administrative work accounts for most care hours in every state. Is that realistic? Look at a few DESCRIPTION values classified as Administrative, and explain why ai_classify may have assigned them to this category.
 
-_TODO_
+![Barres empilées du dashboard Exercise1 : heures par État et catégorie](img/ex1_q3_dashboard.png)
+
+La catégorie `Administrative` domine effectivement les heures dans les quatre États :
+
+| État | Heures classées Administrative | Heures totales | Part Administrative |
+|---|---:|---:|---:|
+| CA | 12 305,80 | 14 962,36 | 82,2 % |
+| IA | 7 102,46 | 9 424,06 | 75,4 % |
+| TX | 11 852,72 | 17 962,69 | 66,0 % |
+| WA | 6 031,17 | 8 639,77 | 69,8 % |
+
+**Ce résultat ne prouve pas que la majorité du travail réel est administratif.** Parmi les descriptions classées ainsi, nous trouvons notamment `Death Certification`, `Preoperative coordination (regime/therapy)`, `Hospital admission (procedure)`, `Admission to surgical department (procedure)`, `Follow-up consultation (procedure)` et `Telemedicine consultation with patient (procedure)`.
+
+La certification et la coordination évoquent effectivement des démarches administratives. En revanche, une admission, une consultation de suivi ou une téléconsultation peut comprendre des soins importants. `ai_classify` ne reçoit ici qu'un intitulé court, souvent générique, et doit choisir parmi cinq catégories. Les mots « admission », « coordination » ou « encounter », ainsi que l'absence de catégorie générale « consultation/soin », peuvent favoriser `Administrative` lorsqu'aucun terme n'indique clairement une urgence, une blessure, une maladie chronique ou de la prévention. Le modèle ne dispose pas du détail des actes ni d'une mesure du temps administratif.
+
+De plus, la durée `STOP_END - START` peut englober un séjour entier : classer son intitulé comme administratif affecte **toute cette durée** à cette catégorie. Elle n'est donc pas équivalente au temps passé à remplir des formulaires. Il faudrait valider un échantillon avec un expert, préciser les catégories et distinguer les tâches et leurs durées avant d'interpréter ces barres comme une mesure réelle de charge administrative.
+
+**Contrôle de cohérence final.** Les deux tables Gold totalisent chacune **9 670 rencontres** et environ **50 988,89 h**, conformément à Silver. Les agrégats sont uniques sur leurs clés ; les jointures ne perdent ni ne multiplient les rencontres. Les catégories ont été calculées sur les descriptions distinctes puis matérialisées afin de réutiliser le même résultat lors des relances.
 
 ### Exercise 2 - ECG automatic model training and evaluation
 

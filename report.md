@@ -240,19 +240,68 @@ _TODO_
 <img src="img/ex4_1.png" alt="schema_relationnel_4_1" style="width: 70%; height: auto; display: block; margin-left: auto; margin-right: auto;">
 
 ```sql
--- TODO ADD HERE SQL COMMAND
+WITH daily_costs AS (
+    SELECT
+        f.CustomerKey,
+        CAST(d.FullDateAlternateKey AS DATE) AS delivery_date,
+        SUM(f.TotalProductCost) AS daily_product_cost
+    FROM factinternetsales AS f
+    INNER JOIN dimdate AS d
+        ON f.DueDateKey = d.DateKey
+    GROUP BY
+        f.CustomerKey,
+        CAST(d.FullDateAlternateKey AS DATE)
+)
+SELECT
+    CustomerKey,
+    delivery_date,
+    SUM(daily_product_cost) OVER (
+        PARTITION BY CustomerKey
+        ORDER BY delivery_date
+        ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+    ) AS sum_cumulative
+FROM daily_costs
+ORDER BY CustomerKey, delivery_date;
 ```
+
+La jointure suit la relation du schéma : `factinternetsales.DueDateKey = dimdate.DateKey`. `FullDateAlternateKey` donne la date lisible, convertie en `DATE`. Nous utilisons donc la date associée à `DueDateKey`, comme indiqué dans la figure.
+
+La CTE `daily_costs` regroupe d'abord toutes les lignes de vente d'un même client à une même date. Le résultat contient ainsi **une ligne par client et par date de livraison**. La fenêtre `PARTITION BY CustomerKey` recommence le cumul pour chaque client ; `ORDER BY delivery_date` impose l'ordre chronologique ; `UNBOUNDED PRECEDING ... CURRENT ROW` inclut toutes ses dates précédentes et la date courante. Cette agrégation préalable évite un cumul partiel lorsque plusieurs ventes ont la même date. Le dernier `ORDER BY` trie l'affichage du résultat.
+
+[Référence : documentation Databricks sur les fenêtres SQL](https://docs.databricks.com/aws/en/sql/language-manual/sql-ref-syntax-window-functions-frame).
+
 
 #### 4.2 Databricks dashboards make it possible to publish visualizations into the web. Give the main advantage of performing a visualization on the Web compared to a document (printed report for example). Then describe at least two examples of this advantage.
 
-_TODO_
+Le principal avantage est **l'interactivité** : le lecteur peut explorer les données et adapter la visualisation à sa question, alors qu'un rapport imprimé présente des vues fixes choisies par l'auteur.
+
+1. **Filtrer et comparer.** Dans un dashboard comme celui de l'exercice 1, un filtre par État ou par tranche d'âge permettrait de passer du total national à une population précise. Les graphiques liés se mettraient à jour pour comparer les profils sans produire une nouvelle série d'images. Databricks propose des filtres interactifs et le filtrage entre visualisations (*cross-filtering*). [Documentation Databricks : filtres de dashboard](https://docs.databricks.com/aws/en/dashboards/manage/filters/).
+2. **Explorer le détail à la demande.** Survoler un point d'un nuage de points peut afficher la ville et ses valeurs exactes dans une infobulle ; zoomer sur une période ou ouvrir une vue détaillée permet d'examiner une anomalie. On conserve une vue d'ensemble lisible et on affiche les détails seulement lorsqu'ils sont utiles, plutôt que de surcharger le graphique de toutes les étiquettes.
+
+Ces possibilités doivent être configurées par l'auteur : une image statique placée sur une page Web ne devient pas interactive simplement parce qu'elle est en ligne.
 
 #### 4.3 Explain what the Shannon communication model (1948) has indirectly brought to the field of data visualization.
 
-_TODO_
+Le modèle de Shannon décrit la transmission d'un message d'une source vers une destination, avec un émetteur, un canal, un récepteur et du bruit susceptible d'altérer le signal. Son apport indirect à la visualisation est un **cadre pour penser la transmission de l'information au lecteur**.
+
+Par analogie, les données constituent la source ; le concepteur et le logiciel les encodent en positions, longueurs ou couleurs ; le graphique affiché est le support ; le système visuel du lecteur décode ces signes pour permettre l'interprétation.
+
+Cette perspective invite à préserver l'information utile et à réduire ce qui gêne sa lecture : décorations inutiles, chevauchements, faible contraste ou légendes ambiguës. Par exemple, des barres avec une échelle claire et des unités explicites transmettent plus fidèlement une comparaison que des volumes 3D difficiles à lire. Associer une couleur à une forme ou à une étiquette peut aussi rendre le message plus robuste.
+
+Il s'agit d'une transposition : la théorie de 1948 concerne la transmission de signaux, pas une théorie de la perception ou du sens d'un graphique. Elle ne fournit donc pas, à elle seule, des règles de visualisation.
+
+[Référence : C. E. Shannon, *A Mathematical Theory of Communication*, 1948, introduction et figure 1](https://web.mit.edu/6.441/spring05/reading/shannon1948.pdf).
 
 #### 4.4 A scale has been applied to the time series data of the first diagram in the figure bellow, resulting in the display of the second diagram. Explain what this scale is and describe what information it gives compared to the first diagram.
 
 <img src="img/ex4_4.png" alt="schema_relationnel_4_4" style="width: 70%; height: auto; display: block; margin-left: auto; margin-right: auto;">
 
-_TODO_
+La seconde figure utilise une **échelle logarithmique sur l'axe vertical**, tandis que le temps reste sur une échelle linéaire : c'est une représentation **semi-logarithmique**. La croissance exponentielle de la première courbe apparaît alors comme une droite.
+
+Sur une échelle linéaire, des distances verticales égales représentent des différences absolues égales, par exemple 10 à 20 puis 20 à 30. Sur une échelle logarithmique, elles représentent des **rapports égaux**, par exemple 1 à 10 puis 10 à 100 en base 10.
+
+Si `y(t) = A × exp(k × t)`, alors `ln(y(t)) = ln(A) + k × t` : le logarithme transforme cette croissance en relation linéaire. Une pente constante indique donc un **taux de croissance relatif constant**, avec un temps de doublement constant égal à `ln(2) / k` pour `k > 0` ; elle ne signifie pas que la quantité augmente d'un montant fixe à chaque période.
+
+La première figure met surtout en évidence l'explosion des valeurs absolues et écrase visuellement les premières observations. La seconde rend les petites et grandes valeurs plus comparables et facilite la détection d'un changement de rythme par une variation de pente. Les données restent les mêmes ; seule leur représentation change.
+
+La figure n'ayant pas de graduations chiffrées, elle ne permet pas de déterminer la base du logarithme ni un taux numérique. Une échelle logarithmique usuelle nécessite des valeurs strictement positives : zéro et les valeurs négatives ne peuvent pas y être représentés.

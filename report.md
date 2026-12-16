@@ -12,8 +12,8 @@ Group Members: Romain Mariotti, Arlind Baftiju
 
 ## Exported Notebooks
 
-1. [Exercise 1 - National Statistics](export/ex1.html)
-2. [Exercise 2 - ECG automatic model training and evaluation](export/exercice2.html)
+1. [Exercise 1 - National Statistics](export/exercise1.html)
+2. [Exercise 2 - ECG automatic model training and evaluation](export/exercise2.html)
 3. [Exercise 3 - Image compressing with KMeans](export/exercise3.html)
 
 ## Questions
@@ -169,7 +169,7 @@ Pour automatiser la pipeline complète, nous avons d'abord réinitialisé les vo
 
 ![Configuration du trigger File arrival](img/ex2_job_2.png)
 
-Nous avons d'abord déposé la première partie des enregistrements (1**) dans le volume ex_ecg, attendu la fin du premier run, puis ajouté le reste du dataset (2**). Comme on le voit dans l'historique ci dessous, les deux exécutions se sont bien lancées automatiquement (By file arrival) et se sont terminées avec le statut Succeeded (3m 4s pour le premier run puis 3m 44s pour le second, ce qui est logique puisque le deuxième lot traite davantage de données dans la couche silver et lors de l'entraînement).
+Nous avons d'abord déposé la première partie des enregistrements (fichiers commençant par 1) dans le volume ex_ecg, attendu la fin du premier run, puis ajouté le reste du dataset (fichiers commençant par 2). Comme on le voit dans l'historique ci dessous, les deux exécutions se sont bien lancées automatiquement (By file arrival) et se sont terminées avec le statut Succeeded (3m 4s pour le premier run puis 3m 44s pour le second, ce qui est logique puisque le deuxième lot traite davantage de données dans la couche silver et lors de l'entraînement).
 
 ![Preuve d'exécution réussie des deux runs](img/ex2_job_runs.png)
 

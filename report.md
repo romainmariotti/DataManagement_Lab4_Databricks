@@ -163,19 +163,19 @@ De plus, la durée `STOP_END - START` peut englober un séjour entier : classer 
 
 #### 2.14 : Screenshots of Job + proof running successfully
 
-Pour automatiser la pipeline complète, nous avons d'abord réinitialisé les volumes et les tables Delta puis commenté la cellule de création SQL afin qu'elle ne relance pas de suppression à chaque exécution. Nous avons ensuite créé le Job `Job_ex2` en mode Serverless pointant sur notre notebook, avec un trigger **File arrival** branché sur `/Volumes/labo_datamngt/default/ex_ecg/` et un délai d'attente d'une minute après la dernière modification (`Wait after last change = 00h 01m`) pour laisser le temps à l'upload complet de chaque lot de fichiers.
+Pour automatiser la pipeline complète, nous avons d'abord réinitialisé les volumes et les tables Delta puis commenté la cellule de création SQL afin qu'elle ne relance pas de suppression à chaque exécution. Nous avons ensuite créé le Job Job_ex2 en mode Serverless pointant sur notre notebook, avec un trigger File arrival branché sur /Volumes/labo_datamngt/default/ex_ecg/ et un délai d'attente d'une minute après la dernière modification (Wait after last change = 00h 01m) pour laisser le temps à l'upload complet de chaque lot de fichiers.
 
 ![Configuration du Job ex2](img/ex2_job_1.png)
 
 ![Configuration du trigger File arrival](img/ex2_job_2.png)
 
-Nous avons d'abord déposé la première partie des enregistrements (`1**`) dans le volume `ex_ecg`, attendu la fin du premier run, puis ajouté le reste du dataset (`2**`). Comme on le voit dans l'historique ci dessous, les deux exécutions se sont bien lancées automatiquement (`By file arrival`) et se sont terminées avec le statut **Succeeded** (3m 4s pour le premier run puis 3m 44s pour le second, ce qui est logique puisque le deuxième lot traite davantage de données dans la couche silver et lors de l'entraînement).
+Nous avons d'abord déposé la première partie des enregistrements (1**) dans le volume ex_ecg, attendu la fin du premier run, puis ajouté le reste du dataset (2**). Comme on le voit dans l'historique ci dessous, les deux exécutions se sont bien lancées automatiquement (By file arrival) et se sont terminées avec le statut Succeeded (3m 4s pour le premier run puis 3m 44s pour le second, ce qui est logique puisque le deuxième lot traite davantage de données dans la couche silver et lors de l'entraînement).
 
 ![Preuve d'exécution réussie des deux runs](img/ex2_job_runs.png)
 
 #### 2.15 : SQL Command + Screenshots dashboard
 
-Pour alimenter les graphiques de validation du dashboard, nous avons créé un dataset SQL sur la table `labo_datamngt.default.ex_ecg_val_metrics`. La requête calcule pour chaque `run_id` la moyenne et l'écart type des 5 métriques sur les 5 folds, ainsi que les bornes basse et haute (`mean - std` et `mean + std`) utilisées pour afficher les bandes d'erreur. La table `labo_datamngt.default.ex_ecg_test_metrics` a été ajoutée directement comme second dataset sans requête SQL.
+Pour alimenter les graphiques de validation du dashboard, nous avons créé un dataset SQL sur la table labo_datamngt.default.ex_ecg_val_metrics. La requête calcule pour chaque run_id la moyenne et l'écart type des 5 métriques sur les 5 folds, ainsi que les bornes basse et haute (mean - std et mean + std) utilisées pour afficher les bandes d'erreur. La table labo_datamngt.default.ex_ecg_test_metrics a été ajoutée directement comme second dataset sans requête SQL.
 
 ```sql
 SELECT
@@ -215,16 +215,24 @@ ORDER BY run_timestamp
 
 ![Dashboard final ECG Model Evaluation](img/ex2_full_dashboard.png)
 
-Sur le dashboard final, on compare facilement les deux runs automatiques (`20261216_144010` après la partie 1 et `20261216_144652` après l'ajout de la partie 2) :
+Sur le dashboard final, on compare facilement les deux runs automatiques (20261216_144010 après la partie 1 et 20261216_144652 après l'ajout de la partie 2) :
 
-* En validation croisée (5 premiers graphiques), l'ajout des patients de la partie 2 fait légèrement progresser la moyenne d'accuracy (environ 0,55 à 0,59), de précision (environ 0,35 à 0,44) et de F1 (environ 0,36 à 0,47), tandis que le ROC AUC reste stable autour de 0,63 et que le recall baisse un peu (environ 0,63 à 0,54). Le point le plus interessant est que **les bandes d'erreur se resserrent sur toutes les métriques**, ce qui montre que notre modèle devient plus stable d'un fold à l'autre avec davantage de patients.
-* Sur le jeu de test (dernier graphique), toutes les courbes montent nettement au deuxième run : le **ROC AUC passe d'environ 0,31 à 0,65**, l'accuracy de 0,40 à 0,64, la précision de 0,13 à 0,49, le F1 de 0,12 à 0,39 et le recall de 0,12 à 0,32. Comme les 9 patients de test sont fixes entre les deux exécutions, disposer d'un ensemble d'entraînement beaucoup plus varié au second run permet clairement au classifieur de mieux généraliser sur des patients jamais vu.
+* En validation croisée (5 premiers graphiques), l'ajout des patients de la partie 2 fait légèrement progresser la moyenne d'accuracy (environ 0,55 à 0,59), de précision (environ 0,35 à 0,44) et de F1 (environ 0,36 à 0,47), tandis que le ROC AUC reste stable autour de 0,63 et que le recall baisse un peu (environ 0,63 à 0,54). Le point le plus interessant est que les bandes d'erreur se resserrent sur toutes les métriques, ce qui montre que notre modèle devient plus stable d'un fold à l'autre avec davantage de patients.
+* Sur le jeu de test (dernier graphique), toutes les courbes montent nettement au deuxième run : le ROC AUC passe d'environ 0,31 à 0,65, l'accuracy de 0,40 à 0,64, la précision de 0,13 à 0,49, le F1 de 0,12 à 0,39 et le recall de 0,12 à 0,32. Comme les 9 patients de test sont fixes entre les deux exécutions, disposer d'un ensemble d'entraînement beaucoup plus varié au second run permet clairement au classifieur de mieux généraliser sur des patients jamais vu.
 
 ### Exercise 3 - Image compressing with KMeans
 
 #### 3.10 : Screenshot of Job + proof running successfully
 
-_TODO_
+Nous avons créé le job Databricks Job Script Ex3 avec une tache Python qui exécute notre script compress_images.py en passant les parametres -i pour le volume source /Volumes/labo_datamngt/default/ex_reduction_images, -o pour le volume de destination /Volumes/labo_datamngt/default/ex_reduction_images_compressed et -N fixé à 16 couleurs. On a également activé un trigger de type File arrival sur le volume source afin que la compression se declenche automatiquement dès qu'une nouvelle image est ajoutée. Pour tester ce déclenchement, nous avons déposé deux nouvelles images, cheseaux.png et wallpaper.png, dans le volume d'entrée et on constate dans les logs que le job s'est exécuté avec succès en 24 secondes en compressant uniquement ces deux fichiers tout en ignorant les quatre images déjà traitées.
+
+![Configuration de la tâche Python du Job Ex3](img/ex3_job_1.png)
+
+![Configuration du trigger File arrival](img/ex3_job_2.png)
+
+![Historique d'exécution réussie du Job Ex3](img/ex3_job_run_1.png)
+
+![Logs de la tâche compress_images lors du déclenchement par File arrival](img/ex3_job_run_2_logs.png)
 
 ### Exercise 4 - Extra questions
 
